@@ -1,43 +1,43 @@
-apiVersion: batch/v1
-kind: CronJob
-metadata:
-  name: urbanpiper-download-job
-spec:
-  schedule: "0 */6 * * *"  # every 6 hours
-  jobTemplate:
-    spec:
-      template:
-        spec:
-          restartPolicy: OnFailure
-          containers:
-          - name: browseros
-            image: browseros:latest
-            imagePullPolicy: IfNotPresent
-            env:
-            - name: URBANPIPER_EMAIL
-              valueFrom:
-                secretKeyRef:
-                  name: urbanpiper-secrets
-                  key: email
-            - name: URBANPIPER_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: urbanpiper-secrets
-                  key: password
-            volumeMounts:
-            - name: shm
-              mountPath: /dev/shm
-          volumes:
-          - name: shm
-            emptyDir:
-              medium: Memory
-              sizeLimit: "2Gi"
----
 apiVersion: v1
-kind: Secret
+kind: Pod
 metadata:
-  name: urbanpiper-secrets
-type: Opaque
-data:
-  email: ZXhhbXBsZUBleGFtcGxlLmNvbQ==  # base64 encoded "example@example.com"
-  password: c2VjdXJlcGFzc3dvcmQ=    # base64 encoded "securepassword"
+  name: browseruse-test
+spec:
+  containers:
+    - name: browseruse
+      image: us-central1-docker.pkg.dev/PROJECT_ID/browseros-repo/browseruse:latest
+      imagePullPolicy: Always
+      ports:
+        - containerPort: 6080
+      env:
+        - name: USER_EMAIL
+          valueFrom:
+            secretKeyRef:
+              name: site-credentials
+              key: email
+        - name: USER_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: site-credentials
+              key: password
+        # Required for Playwright in non-headless mode inside container
+        - name: DISPLAY
+          value: ":1"
+      volumeMounts:
+        - name: dshm
+          mountPath: /dev/shm
+        - name: downloads-storage
+          mountPath: /app/downloads
+        - name: logs-storage
+          mountPath: /app/logs
+  volumes:
+    - name: dshm
+      emptyDir:
+        medium: Memory
+    - name: downloads-storage
+      persistentVolumeClaim:
+        claimName: downloads-pvc
+    - name: logs-storage
+      persistentVolumeClaim:
+        claimName: logs-pvc
+  restartPolicy: Never # Change to OnFailure for production or use a Job/CronJob
